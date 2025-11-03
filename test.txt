@@ -1,0 +1,4 @@
+curl -X PUT --data-binary @test_image.jpg http://localhost:3000/200
+curl http://localhost:3000/200 -o result.jpg
+curl -X DELETE http://localhost:3000/200
+curl http://localhost:3000/200
