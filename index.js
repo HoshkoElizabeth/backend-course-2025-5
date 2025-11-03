@@ -2,6 +2,7 @@ const http = require('http');
 const fs = require('fs').promises;
 const path = require('path');
 const { program } = require('commander');
+const superagent = require('superagent');
 
 // Налаштування параметрів командного рядка
 program
@@ -56,18 +57,42 @@ async function deleteFromCache(statusCode) {
   }
 }
 
-// Обробник GET запиту - ТІЛЬКИ читання з кешу (без http.cat)
-async function handleGet(res, statusCode) {
-  const imageData = await readFromCache(statusCode);
+// Функція для отримання картинки з http.cat
+async function fetchFromHttpCat(statusCode) {
+  try {
+    const response = await superagent
+      .get(`https://http.cat/${statusCode}`)
+      .responseType('blob');
+    return response.body;
+  } catch (error) {
+    console.error(`Помилка запиту до http.cat для коду ${statusCode}:`, error.message);
+    return null;
+  }
+}
 
+// Обробник GET запиту - з інтеграцією http.cat
+async function handleGet(res, statusCode) {
+  // Спробуємо прочитати з кешу
+  let imageData = await readFromCache(statusCode);
+
+  // Якщо в кеші немає, запитуємо з http.cat
   if (!imageData) {
-    console.log(`Картинка ${statusCode} не знайдена в кеші`);
-    res.writeHead(404, { 'Content-Type': 'text/plain' });
-    res.end('Not Found');
-    return;
+    console.log(`Картинка ${statusCode} не знайдена в кеші, запитуємо з http.cat`);
+    imageData = await fetchFromHttpCat(statusCode);
+
+    if (!imageData) {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('Not Found');
+      return;
+    }
+
+    // Зберігаємо в кеш
+    await writeToCache(statusCode, imageData);
+    console.log(`Картинка ${statusCode} збережена в кеш`);
+  } else {
+    console.log(`Картинка ${statusCode} знайдена в кеші`);
   }
 
-  console.log(`Картинка ${statusCode} знайдена в кеші`);
   res.writeHead(200, { 'Content-Type': 'image/jpeg' });
   res.end(imageData);
 }
